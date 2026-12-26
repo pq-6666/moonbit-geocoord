@@ -1,0 +1,7 @@
+import {
+  "pq-6666/moonbit-geocoord/src/coord",
+  "pq-6666/moonbit-geocoord/src/projection",
+  "pq-6666/moonbit-geocoord/src/distance",
+}
+
+pkgtype(kind: "executable")
