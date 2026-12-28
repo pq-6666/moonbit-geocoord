@@ -16,6 +16,15 @@ fn main {
   println("高斯平面坐标（CGCS2000）: x=\{xy.x} m, y=\{xy.y} m")
   let (lng2, lat2) = @projection.gauss_inverse(xy, cm)
   println("反算回经纬度: \{lng2}, \{lat2}")
+  // 工程平面坐标作业：带号坐标、换带、收敛角、长度变形
+  let y_zone = @projection.with_zone_prefix(xy.y, zone)
+  println("带号平面坐标: x=\{xy.x} m, y=\{y_zone} m")
+  let xy38 = @projection.gauss_rezone(xy, cm, 114.0)
+  println("换到 38 带（CM 114）: x=\{xy38.x} m, y=\{xy38.y} m")
+  let gamma = @projection.meridian_convergence(wgs.lng, wgs.lat, cm)
+  println("子午线收敛角: \{gamma} 度")
+  let ppm = (@projection.combined_scale_factor(wgs.lng, wgs.lat, cm, 100.0) - 1.0) * 1000000.0
+  println("高程 100m 综合长度变形: \{ppm} ppm")
   let d = @distance.vincenty_m(wgs.lng, wgs.lat, 114.3055, 30.5928) // 宜昌->武汉
   println("宜昌到武汉大地线距离: \{d / 1000.0} km")
 }
