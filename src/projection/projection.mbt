@@ -202,3 +202,84 @@ pub fn gauss_inverse(p : GaussPoint, cm : Double) -> (Double, Double) {
     )
   (lng, rad2deg(lat))
 }
+
+///|
+/// 工程平面坐标作业层：国内测绘/国土/工程图纸交付的平面坐标通常
+/// 带带号前缀（如 3 度带 37 带 y=37527449.602），跨带工程还要换带，
+/// 放样与边长改化需要子午线收敛角与长度变形。通用 CRS 引擎
+/// （EPSG/WKT 解析）与椭球测地线库不提供这层带号坐标作业流程，
+/// 本模块直接按国内工程习惯补齐。
+
+///|
+/// 给不含带号的 y 加带号前缀：527449.602 + 37 带 -> 37527449.602。
+pub fn with_zone_prefix(y : Double, zone : Int32) -> Double {
+  zone.to_double() * 1000000.0 + y
+}
+
+///|
+/// 剥离 y 的带号前缀，返回 (带号, 不含带号的 y)。
+/// y 小于 1000000 时视为本无带号，带号返回 0。
+pub fn strip_zone_prefix(y : Double) -> (Int32, Double) {
+  if y < 1000000.0 {
+    (0, y)
+  } else {
+    let zone = (y / 1000000.0).to_int()
+    (zone, y - zone.to_double() * 1000000.0)
+  }
+}
+
+///|
+/// 高斯换带：平面坐标由中央子午线 cm_from 换算到 cm_to
+/// （如相邻 3 度带之间、或任意中央子午线工程坐标系）。
+/// 输入输出 y 均不含带号、含 500km 假东。
+pub fn gauss_rezone(p : GaussPoint, cm_from : Double, cm_to : Double) -> GaussPoint {
+  let (lng, lat) = gauss_inverse(p, cm_from)
+  gauss_forward(lng, lat, cm_to)
+}
+
+///|
+/// 子午线收敛角（度）：真北方向与坐标北方向的夹角，
+/// 中央子午线以东为正。公式为《大地测量学》收敛角级数至 l^3 项。
+pub fn meridian_convergence(lng : Double, lat : Double, cm : Double) -> Double {
+  let e = e2()
+  let ep2 = e / (1.0 - e)
+  let b = deg2rad(lat)
+  let l = deg2rad(lng - cm)
+  let s = @math.sin(b)
+  let c = @math.cos(b)
+  let eta2 = ep2 * c * c
+  rad2deg(
+    l * s + l * l * l / 3.0 * s * c * c * (1.0 + 3.0 * eta2 + 2.0 * eta2 * eta2),
+  )
+}
+
+///|
+/// 高斯投影长度比（比例因子）：平面边长 = 地面边长 * 长度比，
+/// 中央子午线上为 1，离中央子午线越远越大。
+pub fn scale_factor(lng : Double, lat : Double, cm : Double) -> Double {
+  let e = e2()
+  let ep2 = e / (1.0 - e)
+  let b = deg2rad(lat)
+  let l = deg2rad(lng - cm)
+  let c = @math.cos(b)
+  let t = @math.tan(b)
+  let eta2 = ep2 * c * c
+  let l2 = l * l
+  1.0 +
+  l2 / 2.0 * c * c * (1.0 + eta2) +
+  l2 * l2 / 24.0 * c * c * c * c * (5.0 - 4.0 * t * t)
+}
+
+///|
+/// 综合长度变形比：投影长度比叠加高程归化（地面高程 height 米处
+/// 边长归算到椭球面按 R/(R+H) 缩短），工程放样边长改化用。
+/// 返回值减 1 即变形量，乘 1e6 为 ppm。
+pub fn combined_scale_factor(
+  lng : Double,
+  lat : Double,
+  cm : Double,
+  height : Double,
+) -> Double {
+  let r = 6371008.8 // 平均地球半径（米）
+  scale_factor(lng, lat, cm) * r / (r + height)
+}
